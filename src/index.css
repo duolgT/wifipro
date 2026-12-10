@@ -1,0 +1,14 @@
+
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #2563eb;
+  --color-sidebar: #101d39;
+  --color-background: #f5f7fb;
+  --color-success: #16a36a;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+}

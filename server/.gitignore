@@ -1,0 +1,18 @@
+
+# Dependencies
+node_modules/
+
+# Compiled TypeScript
+dist/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Log files
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db

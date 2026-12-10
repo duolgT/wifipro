@@ -1,0 +1,53 @@
+
+import type { WifiPackage } from "../types/package";
+
+export const initialPackages: WifiPackage[] = [
+  {
+    id: 1,
+    name: "Hourly",
+    type: "Time",
+    price: 20,
+    durationHours: 1,
+    dataLimitGB: 0.5,
+    downloadMbps: 5,
+    uploadMbps: 2,
+    deviceLimit: 1,
+    active: true,
+  },
+  {
+    id: 2,
+    name: "Daily",
+    type: "Time",
+    price: 50,
+    durationHours: 24,
+    dataLimitGB: 2,
+    downloadMbps: 10,
+    uploadMbps: 5,
+    deviceLimit: 2,
+    active: true,
+  },
+  {
+    id: 3,
+    name: "Weekly",
+    type: "Subscription",
+    price: 300,
+    durationHours: 168,
+    dataLimitGB: null,
+    downloadMbps: 15,
+    uploadMbps: 8,
+    deviceLimit: 3,
+    active: true,
+  },
+  {
+    id: 4,
+    name: "Monthly",
+    type: "Subscription",
+    price: 1200,
+    durationHours: 720,
+    dataLimitGB: null,
+    downloadMbps: 25,
+    uploadMbps: 10,
+    deviceLimit: 5,
+    active: true,
+  },
+];
