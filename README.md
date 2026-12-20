@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
@@ -73,3 +74,7 @@ export default defineConfig([
 ])
 
 ```
+=======
+# wifipro
+This is Wifi Hotspot system
+>>>>>>> c67f47bebe4776a9c2efd29215bf2e010e9e8d24
