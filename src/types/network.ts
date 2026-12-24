@@ -1,4 +1,3 @@
-
 export type RouterStatus = "Online" | "Offline";
 
 export type SessionStatus = "Active" | "Disconnected";
@@ -10,6 +9,7 @@ export interface NetworkRouter {
   ipAddress: string;
   location: string;
   status: RouterStatus;
+  enabled?: boolean;
   connectedUsers: number;
   firmware: string;
   lastSeen: string;

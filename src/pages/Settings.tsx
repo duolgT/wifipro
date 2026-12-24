@@ -1,38 +1,9 @@
-
 import { useState, type FormEvent } from "react";
-import {
-  Building2,
-  CreditCard,
-  Router,
-  Bell,
-  Save,
-  ShieldCheck,
-} from "lucide-react";
+import { Building2, CreditCard, Router, Bell, Save, ShieldCheck } from "lucide-react";
 
-import type {
-  AppSettings,
-  SettingsTab,
-} from "../types/settings";
-
-const initialSettings: AppSettings = {
-  business: {
-    businessName: "WiFiPro Hotspot",
-    contactPhone: "0700000000",
-    contactEmail: "support@example.com",
-    currency: "KES",
-    timezone: "Africa/Nairobi",
-  },
-  network: {
-    defaultSessionMinutes: 60,
-    maxDevicesPerCustomer: 2,
-    idleTimeoutMinutes: 15,
-  },
-  notifications: {
-    paymentAlerts: true,
-    routerOfflineAlerts: true,
-    expiryAlerts: false,
-  },
-};
+import { useWiFiProStore } from "../store/useWiFiProStore";
+import { operationsApi, errorText } from "../services/operationsApi";
+import type { AppSettings, SettingsTab } from "../types/settings";
 
 const tabs = [
   { id: "business", label: "Business", icon: Building2 },
@@ -42,18 +13,16 @@ const tabs = [
 ] as const;
 
 export default function Settings() {
-  const [activeTab, setActiveTab] =
-    useState<SettingsTab>("business");
+  const [activeTab, setActiveTab] = useState<SettingsTab>("business");
 
-  const [settings, setSettings] =
-    useState<AppSettings>(initialSettings);
+  const initialSettings = useWiFiProStore((s) => s.settings);
+  const refresh = useWiFiProStore((s) => s.fetchCustomers);
+  const darajaEnabled = useWiFiProStore((s) => s.darajaEnabled);
+  const [settings, setSettings] = useState<AppSettings>(initialSettings);
 
   const [message, setMessage] = useState("");
 
-  function updateBusiness(
-    field: keyof AppSettings["business"],
-    value: string
-  ) {
+  function updateBusiness(field: keyof AppSettings["business"], value: string) {
     setSettings((previous) => ({
       ...previous,
       business: {
@@ -64,10 +33,7 @@ export default function Settings() {
     setMessage("");
   }
 
-  function updateNetwork(
-    field: keyof AppSettings["network"],
-    value: number
-  ) {
+  function updateNetwork(field: keyof AppSettings["network"], value: number) {
     setSettings((previous) => ({
       ...previous,
       network: {
@@ -78,10 +44,7 @@ export default function Settings() {
     setMessage("");
   }
 
-  function updateNotification(
-    field: keyof AppSettings["notifications"],
-    value: boolean
-  ) {
+  function updateNotification(field: keyof AppSettings["notifications"], value: boolean) {
     setSettings((previous) => ({
       ...previous,
       notifications: {
@@ -92,7 +55,7 @@ export default function Settings() {
     setMessage("");
   }
 
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const network = settings.network;
@@ -110,9 +73,13 @@ export default function Settings() {
       return;
     }
 
-    setMessage(
-      "Demo settings validated. Backend saving is not connected yet."
-    );
+    try {
+      await operationsApi.settings(settings);
+      await refresh();
+      setMessage("Settings saved successfully.");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
   }
 
   const fieldClass =
@@ -121,9 +88,7 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold">
-          System Configuration
-        </h2>
+        <h2 className="text-2xl font-bold">System Configuration</h2>
         <p className="mt-1 text-sm text-gray-500">
           Manage business, network and notification preferences.
         </p>
@@ -145,9 +110,7 @@ export default function Settings() {
                   setMessage("");
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg p-3 text-left text-sm ${
-                  activeTab === id
-                    ? "bg-blue-600 text-white"
-                    : "text-gray-600 hover:bg-gray-100"
+                  activeTab === id ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100"
                 }`}
               >
                 <Icon size={18} />
@@ -160,21 +123,14 @@ export default function Settings() {
           <section className="rounded-2xl bg-white p-6 shadow-sm">
             {activeTab === "business" && (
               <div className="space-y-5">
-                <h3 className="text-xl font-bold">
-                  Business Information
-                </h3>
+                <h3 className="text-xl font-bold">Business Information</h3>
 
                 <label className="block text-sm">
                   Business Name
                   <input
                     required
                     value={settings.business.businessName}
-                    onChange={(e) =>
-                      updateBusiness(
-                        "businessName",
-                        e.target.value
-                      )
-                    }
+                    onChange={(e) => updateBusiness("businessName", e.target.value)}
                     className={fieldClass}
                   />
                 </label>
@@ -184,12 +140,7 @@ export default function Settings() {
                   <input
                     type="tel"
                     value={settings.business.contactPhone}
-                    onChange={(e) =>
-                      updateBusiness(
-                        "contactPhone",
-                        e.target.value
-                      )
-                    }
+                    onChange={(e) => updateBusiness("contactPhone", e.target.value)}
                     className={fieldClass}
                   />
                 </label>
@@ -199,12 +150,7 @@ export default function Settings() {
                   <input
                     type="email"
                     value={settings.business.contactEmail}
-                    onChange={(e) =>
-                      updateBusiness(
-                        "contactEmail",
-                        e.target.value
-                      )
-                    }
+                    onChange={(e) => updateBusiness("contactEmail", e.target.value)}
                     className={fieldClass}
                   />
                 </label>
@@ -233,27 +179,25 @@ export default function Settings() {
               <div className="space-y-5">
                 <div className="flex items-center gap-3">
                   <ShieldCheck className="text-blue-600" />
-                  <h3 className="text-xl font-bold">
-                    M-Pesa Configuration
-                  </h3>
+                  <h3 className="text-xl font-bold">M-Pesa Configuration</h3>
                 </div>
 
                 <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-800">
-                  Safaricom Daraja integration is planned.
-                  No payment credentials are stored in
-                  this frontend.
+                  Daraja sandbox can be enabled on the server. No production payments are enabled in
+                  this version. Credentials remain on the backend.
                 </div>
 
                 <div className="space-y-3 text-sm text-gray-600">
                   <p>Provider: Safaricom Daraja</p>
                   <p>Currency: KES</p>
-                  <p>Environment: Not configured</p>
-                  <p>Callback endpoint: Not configured</p>
+                  <p>Environment: {darajaEnabled ? "Sandbox configured" : "Not configured"}</p>
+                  <p>
+                    Callback endpoint: {darajaEnabled ? "Configured on server" : "Not configured"}
+                  </p>
                 </div>
 
                 <p className="text-sm text-gray-500">
-                  Consumer secrets, passkeys, access tokens,
-                  and callback verification belong on the
+                  Consumer secrets, passkeys, access tokens, and callback verification belong on the
                   backend, not in React or localStorage.
                 </p>
               </div>
@@ -261,24 +205,13 @@ export default function Settings() {
 
             {activeTab === "network" && (
               <div className="space-y-5">
-                <h3 className="text-xl font-bold">
-                  Network Settings
-                </h3>
+                <h3 className="text-xl font-bold">Network Settings</h3>
 
                 {(
                   [
-                    [
-                      "defaultSessionMinutes",
-                      "Default Session Duration (minutes)",
-                    ],
-                    [
-                      "maxDevicesPerCustomer",
-                      "Maximum Devices Per Customer",
-                    ],
-                    [
-                      "idleTimeoutMinutes",
-                      "Idle Timeout (minutes)",
-                    ],
+                    ["defaultSessionMinutes", "Default Session Duration (minutes)"],
+                    ["maxDevicesPerCustomer", "Maximum Devices Per Customer"],
+                    ["idleTimeoutMinutes", "Idle Timeout (minutes)"],
                   ] as const
                 ).map(([field, label]) => (
                   <label key={field} className="block text-sm">
@@ -289,78 +222,54 @@ export default function Settings() {
                       step="1"
                       required
                       value={settings.network[field]}
-                      onChange={(e) =>
-                        updateNetwork(
-                          field,
-                          Number(e.target.value)
-                        )
-                      }
+                      onChange={(e) => updateNetwork(field, Number(e.target.value))}
                       className={fieldClass}
                     />
                   </label>
                 ))}
 
                 <div className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">
-                  These values are demonstration
-                  configuration only. No connected
-                  routers will be changed.
+                  Preferences are saved. Physical router enforcement requires a configured network
+                  integration.
                 </div>
               </div>
             )}
 
             {activeTab === "notifications" && (
               <div className="space-y-5">
-                <h3 className="text-xl font-bold">
-                  Notification Preferences
-                </h3>
+                <h3 className="text-xl font-bold">Notification Preferences</h3>
 
                 {(
                   [
                     ["paymentAlerts", "Payment alerts"],
-                    [
-                      "routerOfflineAlerts",
-                      "Router offline alerts",
-                    ],
-                    [
-                      "expiryAlerts",
-                      "Subscription expiry alerts",
-                    ],
+                    ["routerOfflineAlerts", "Router offline alerts"],
+                    ["expiryAlerts", "Subscription expiry alerts"],
                   ] as const
                 ).map(([field, label]) => (
                   <label
                     key={field}
                     className="flex items-center justify-between rounded-xl border border-gray-100 p-4"
                   >
-                    <span className="text-sm font-medium">
-                      {label}
-                    </span>
+                    <span className="text-sm font-medium">{label}</span>
 
                     <input
                       type="checkbox"
                       checked={settings.notifications[field]}
-                      onChange={(e) =>
-                        updateNotification(
-                          field,
-                          e.target.checked
-                        )
-                      }
+                      onChange={(e) => updateNotification(field, e.target.checked)}
                       className="h-5 w-5 accent-blue-600"
                     />
                   </label>
                 ))}
 
                 <p className="text-sm text-gray-500">
-                  Email and SMS delivery will be
-                  connected to backend services later.
+                  Email and SMS delivery will be saved; delivery requires a configured notification
+                  service.
                 </p>
               </div>
             )}
 
             {message && (
-              <p
-                role="status"
-                className="mt-6 rounded-lg bg-blue-50 p-3 text-sm text-blue-700"
-              >
+              <p role="status" className="mt-6 rounded-lg bg-blue-50 p-3 text-sm text-blue-700">
                 {message}
               </p>
             )}

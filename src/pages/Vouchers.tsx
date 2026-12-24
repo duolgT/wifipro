@@ -1,33 +1,14 @@
-
 import { useState, type FormEvent } from "react";
+import { useClock } from "../hooks/useClock";
 import { Plus, Search, Download, Ticket } from "lucide-react";
 
-import { initialVouchers } from "../data/vouchers";
-import { initialPackages } from "../data/packages";
-import type {
-  Voucher,
-  VoucherStatus,
-} from "../types/voucher";
+import { useWiFiProStore } from "../store/useWiFiProStore";
+import { operationsApi, errorText } from "../services/operationsApi";
+import type { Voucher, VoucherStatus } from "../types/voucher";
 
 type StatusFilter = "All" | VoucherStatus;
 
-const CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function generateCode(): string {
-  const values = new Uint32Array(8);
-  crypto.getRandomValues(values);
-
-  const suffix = Array.from(values, (value) =>
-    CODE_CHARACTERS[value % CODE_CHARACTERS.length]
-  ).join("");
-
-  return `WIFI-${suffix}`;
-}
-
-function getVoucherStatus(
-  voucher: Voucher,
-  now: number
-): VoucherStatus {
+function getVoucherStatus(voucher: Voucher, now: number): VoucherStatus {
   if (voucher.redeemedAt) return "Redeemed";
 
   if (new Date(voucher.expiresAt).getTime() <= now) {
@@ -44,133 +25,78 @@ const statusStyles: Record<VoucherStatus, string> = {
 };
 
 export default function Vouchers() {
-  const [vouchers, setVouchers] =
-    useState<Voucher[]>(initialVouchers);
+  const vouchers = useWiFiProStore((s) => s.vouchers);
+  const packages = useWiFiProStore((s) => s.packages);
+  const customers = useWiFiProStore((s) => s.customers);
+  const refresh = useWiFiProStore((s) => s.fetchCustomers);
+  const [customerId, setCustomerId] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("All");
   const [showForm, setShowForm] = useState(false);
 
-  const [packageId, setPackageId] = useState(1);
+  const [packageId, setPackageId] = useState(0);
   const [quantity, setQuantity] = useState(10);
   const [validDays, setValidDays] = useState(30);
   const [message, setMessage] = useState("");
 
-  const now = Date.now();
+  const now = useClock();
 
   const filtered = vouchers.filter((voucher) => {
     const status = getVoucherStatus(voucher, now);
 
     return (
       (filter === "All" || status === filter) &&
-      (
-        voucher.code.toLowerCase().includes(search.toLowerCase()) ||
-        voucher.batchId.toLowerCase().includes(search.toLowerCase())
-      )
+      (voucher.code.toLowerCase().includes(search.toLowerCase()) ||
+        voucher.batchId.toLowerCase().includes(search.toLowerCase()))
     );
   });
 
-  function createBatch(event: FormEvent<HTMLFormElement>) {
+  const selectedPackageId = packages.some((p) => p.id === packageId && p.active)
+    ? packageId
+    : (packages.find((p) => p.active)?.id ?? 0);
+  async function createBatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const selectedPackage = initialPackages.find(
-      (pkg) => pkg.id === packageId && pkg.active
-    );
-
-    if (
-      !selectedPackage ||
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > 500 ||
-      !Number.isInteger(validDays) ||
-      validDays < 1
-    ) {
-      setMessage("Enter valid voucher batch details.");
-      return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      await operationsApi.batch(selectedPackageId, quantity, validDays);
+      await refresh();
+      setShowForm(false);
+      setMessage(`${quantity} vouchers generated and saved.`);
+    } catch (e) {
+      setMessage(errorText(e));
+    } finally {
+      setBusy(false);
     }
-
-    const createdAt = new Date();
-    const expiresAt = new Date(
-      createdAt.getTime() + validDays * 86400000
-    );
-
-    const batchId = `BATCH-${Date.now()}`;
-    const existingCodes = new Set(
-      vouchers.map((voucher) => voucher.code)
-    );
-    const newVouchers: Voucher[] = [];
-
-    for (let index = 0; index < quantity; index++) {
-      let code: string;
-
-      do {
-        code = generateCode();
-      } while (existingCodes.has(code));
-
-      existingCodes.add(code);
-
-      newVouchers.push({
-        id: crypto.randomUUID(),
-        code,
-        batchId,
-        packageId,
-        createdAt: createdAt.toISOString(),
-        expiresAt: expiresAt.toISOString(),
-        redeemedAt: null,
-        status: "Available",
-      });
-    }
-
-    setVouchers((previous) => [
-      ...newVouchers,
-      ...previous,
-    ]);
-
-    setShowForm(false);
-    setMessage(`${quantity} demo vouchers generated.`);
   }
-
-  function redeemVoucher(id: string) {
-    const voucher = vouchers.find((item) => item.id === id);
-
-    if (
-      !voucher ||
-      getVoucherStatus(voucher, Date.now()) !== "Available"
-    ) {
+  async function redeemVoucher(id: string) {
+    const cid = customerId || customers.find((c) => c.status !== "Suspended")?.id;
+    if (!cid) {
+      setMessage("Select an eligible customer before redeeming.");
       return;
     }
-
-    setVouchers((previous) =>
-      previous.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              redeemedAt: new Date().toISOString(),
-              status: "Redeemed",
-            }
-          : item
-      )
-    );
-
-    setMessage(
-      "Voucher marked redeemed in demo mode. No internet access was activated."
-    );
+    if (busy || !window.confirm("Redeem this one-time voucher for the selected customer?")) return;
+    setBusy(true);
+    try {
+      await operationsApi.redeem(id, cid);
+      await refresh();
+      setMessage(
+        "Voucher redeemed and access entitlement created. Router enforcement requires a network integration.",
+      );
+    } catch (e) {
+      setMessage(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function exportCSV() {
-    const headers = [
-      "Code",
-      "Batch",
-      "Package",
-      "Status",
-      "Created",
-      "Expires",
-    ];
+    const headers = ["Code", "Batch", "Package", "Status", "Created", "Expires"];
 
     const rows = vouchers.map((voucher) => {
-      const pkg = initialPackages.find(
-        (p) => p.id === voucher.packageId
-      );
+      const pkg = packages.find((p) => p.id === voucher.packageId);
 
       return [
         voucher.code,
@@ -182,12 +108,9 @@ export default function Vouchers() {
       ];
     });
 
-    const escapeCSV = (value: string) =>
-      `"${value.replace(/"/g, '""')}"`;
+    const escapeCSV = (value: string) => `"${value.replace(/"/g, '""')}"`;
 
-    const csv = [headers, ...rows]
-      .map((row) => row.map(escapeCSV).join(","))
-      .join("\r\n");
+    const csv = [headers, ...rows].map((row) => row.map(escapeCSV).join(",")).join("\r\n");
 
     const blob = new Blob([csv], {
       type: "text/csv;charset=utf-8;",
@@ -204,20 +127,37 @@ export default function Vouchers() {
   }
 
   const count = (status: VoucherStatus) =>
-    vouchers.filter(
-      (voucher) => getVoucherStatus(voucher, now) === status
-    ).length;
+    vouchers.filter((voucher) => getVoucherStatus(voucher, now) === status).length;
 
   return (
     <div className="space-y-6">
+      <div className="rounded-xl bg-blue-50 p-4 text-sm text-blue-800">
+        Customer voucher portal:{" "}
+        <a href="/portal" className="underline">
+          /portal
+        </a>
+        . Select a customer for staff-assisted voucher redemption.
+        <select
+          value={customerId || customers.find((c) => c.status !== "Suspended")?.id || 0}
+          onChange={(e) => setCustomerId(Number(e.target.value))}
+          className="ml-3 rounded border bg-white p-2"
+        >
+          {customers
+            .filter((c) => c.status !== "Suspended")
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.phone})
+              </option>
+            ))}
+          {customers.filter((c) => c.status !== "Suspended").length === 0 && (
+            <option value={0}>No eligible customers</option>
+          )}
+        </select>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">
-            Voucher Management
-          </h2>
-          <p className="text-sm text-gray-500">
-            Generate and manage prepaid Wi-Fi vouchers.
-          </p>
+          <h2 className="text-2xl font-bold">Voucher Management</h2>
+          <p className="text-sm text-gray-500">Generate and manage prepaid Wi-Fi vouchers.</p>
         </div>
 
         <div className="flex flex-wrap gap-3">
@@ -254,20 +194,13 @@ export default function Vouchers() {
           { label: "Redeemed", value: count("Redeemed") },
           { label: "Expired", value: count("Expired") },
         ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-2xl bg-white p-6 shadow-sm"
-          >
+          <div key={item.label} className="rounded-2xl bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-500">
-                {item.label}
-              </p>
+              <p className="text-sm text-gray-500">{item.label}</p>
               <Ticket size={20} className="text-blue-600" />
             </div>
 
-            <p className="mt-4 text-3xl font-bold">
-              {item.value}
-            </p>
+            <p className="mt-4 text-3xl font-bold">{item.value}</p>
           </div>
         ))}
       </section>
@@ -287,9 +220,7 @@ export default function Vouchers() {
 
           <select
             value={filter}
-            onChange={(e) =>
-              setFilter(e.target.value as StatusFilter)
-            }
+            onChange={(e) => setFilter(e.target.value as StatusFilter)}
             aria-label="Filter voucher status"
             className="rounded-lg border px-3 py-2"
           >
@@ -315,33 +246,20 @@ export default function Vouchers() {
 
             <tbody>
               {filtered.map((voucher) => {
-                const pkg = initialPackages.find(
-                  (p) => p.id === voucher.packageId
-                );
+                const pkg = packages.find((p) => p.id === voucher.packageId);
 
                 const status = getVoucherStatus(voucher, now);
 
                 return (
-                  <tr
-                    key={voucher.id}
-                    className="border-b border-gray-100"
-                  >
-                    <td className="p-4 font-mono font-semibold">
-                      {voucher.code}
-                    </td>
+                  <tr key={voucher.id} className="border-b border-gray-100">
+                    <td className="p-4 font-mono font-semibold">{voucher.code}</td>
+
+                    <td className="p-4">{voucher.batchId}</td>
+
+                    <td className="p-4">{pkg?.name ?? "Unknown"}</td>
 
                     <td className="p-4">
-                      {voucher.batchId}
-                    </td>
-
-                    <td className="p-4">
-                      {pkg?.name ?? "Unknown"}
-                    </td>
-
-                    <td className="p-4">
-                      {new Date(
-                        voucher.expiresAt
-                      ).toLocaleDateString("en-KE")}
+                      {new Date(voucher.expiresAt).toLocaleDateString("en-KE")}
                     </td>
 
                     <td className="p-4">
@@ -359,7 +277,7 @@ export default function Vouchers() {
                           onClick={() => redeemVoucher(voucher.id)}
                           className="text-blue-600 hover:underline"
                         >
-                          Redeem (Demo)
+                          Redeem
                         </button>
                       )}
                     </td>
@@ -370,9 +288,7 @@ export default function Vouchers() {
           </table>
 
           {filtered.length === 0 && (
-            <p className="py-8 text-center text-gray-500">
-              No vouchers found.
-            </p>
+            <p className="py-8 text-center text-gray-500">No vouchers found.</p>
           )}
         </div>
       </section>
@@ -385,10 +301,7 @@ export default function Vouchers() {
             aria-labelledby="voucher-form-title"
             className="w-full max-w-lg rounded-2xl bg-white p-6"
           >
-            <h3
-              id="voucher-form-title"
-              className="mb-5 text-xl font-bold"
-            >
+            <h3 id="voucher-form-title" className="mb-5 text-xl font-bold">
               Generate Voucher Batch
             </h3>
 
@@ -396,13 +309,11 @@ export default function Vouchers() {
               <label className="block text-sm">
                 Wi-Fi Package
                 <select
-                  value={packageId}
-                  onChange={(e) =>
-                    setPackageId(Number(e.target.value))
-                  }
+                  value={selectedPackageId}
+                  onChange={(e) => setPackageId(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border p-3"
                 >
-                  {initialPackages
+                  {packages
                     .filter((pkg) => pkg.active)
                     .map((pkg) => (
                       <option key={pkg.id} value={pkg.id}>
@@ -421,9 +332,7 @@ export default function Vouchers() {
                   step="1"
                   required
                   value={quantity}
-                  onChange={(e) =>
-                    setQuantity(Number(e.target.value))
-                  }
+                  onChange={(e) => setQuantity(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border p-3"
                 />
               </label>
@@ -436,9 +345,7 @@ export default function Vouchers() {
                   step="1"
                   required
                   value={validDays}
-                  onChange={(e) =>
-                    setValidDays(Number(e.target.value))
-                  }
+                  onChange={(e) => setValidDays(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border p-3"
                 />
               </label>
@@ -452,10 +359,7 @@ export default function Vouchers() {
                   Cancel
                 </button>
 
-                <button
-                  type="submit"
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-white"
-                >
+                <button type="submit" className="rounded-lg bg-blue-600 px-5 py-2 text-white">
                   Generate
                 </button>
               </div>

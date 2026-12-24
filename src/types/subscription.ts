@@ -1,14 +1,6 @@
+export type PaymentStatus = "Pending" | "Paid" | "Failed";
 
-export type PaymentStatus =
-  | "Pending"
-  | "Paid"
-  | "Failed";
-
-export type SubscriptionStatus =
-  | "Active"
-  | "Expired"
-  | "Pending"
-  | "Failed";
+export type SubscriptionStatus = "Active" | "Expired" | "Pending" | "Scheduled" | "Failed";
 
 export interface Subscription {
   id: number;

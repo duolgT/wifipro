@@ -1,40 +1,20 @@
-
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import type { ReactNode } from "react";
-import {
-  authApi,
-  type AdminUser,
-} from "../services/authApi";
+import { authApi, type AdminUser } from "../services/authApi";
 
 interface AuthContextValue {
   admin: AdminUser | null;
   loading: boolean;
-  login: (
-    email: string,
-    password: string
-  ) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }
 
-const AuthContext =
-  createContext<AuthContextValue | null>(null);
+const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
-  const [admin, setAdmin] =
-    useState<AdminUser | null>(null);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [admin, setAdmin] = useState<AdminUser | null>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -50,20 +30,14 @@ export function AuthProvider({
   }, []);
 
   useEffect(() => {
-    void refreshSession();
+    void Promise.resolve().then(refreshSession);
   }, [refreshSession]);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const user = await authApi.login(
-        email,
-        password
-      );
+  const login = useCallback(async (email: string, password: string) => {
+    const user = await authApi.login(email, password);
 
-      setAdmin(user);
-    },
-    []
-  );
+    setAdmin(user);
+  }, []);
 
   const logout = useCallback(async () => {
     await authApi.logout();
@@ -78,29 +52,19 @@ export function AuthProvider({
       logout,
       refreshSession,
     }),
-    [
-      admin,
-      loading,
-      login,
-      logout,
-      refreshSession,
-    ]
+    [admin, loading, login, logout, refreshSession],
   );
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// Context hook intentionally shares the provider module.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error(
-      "useAuth must be used inside AuthProvider"
-    );
+    throw new Error("useAuth must be used inside AuthProvider");
   }
 
   return context;

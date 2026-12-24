@@ -1,7 +1,7 @@
-
 import type { Request, Response } from "express";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
 import { pool } from "../config/db.js";
+import { tx, row, exec, fail } from "../services/operations.js";
 
 type CustomerStatus = "Active" | "Expired" | "Suspended";
 
@@ -14,24 +14,14 @@ interface CustomerRow extends RowDataPacket {
   updated_at: Date;
 }
 
-const validStatuses: CustomerStatus[] = [
-  "Active",
-  "Expired",
-  "Suspended",
-];
+const validStatuses: CustomerStatus[] = ["Active", "Expired", "Suspended"];
 
 function isStatus(value: unknown): value is CustomerStatus {
-  return (
-    typeof value === "string" &&
-    validStatuses.includes(value as CustomerStatus)
-  );
+  return typeof value === "string" && validStatuses.includes(value as CustomerStatus);
 }
 
 function isPhone(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^0[17]\d{8}$/.test(value)
-  );
+  return typeof value === "string" && /^0[17]\d{8}$/.test(value);
 }
 
 function parseId(value: unknown): number | null {
@@ -45,22 +35,14 @@ function parseId(value: unknown): number | null {
 
 function isDuplicatePhone(error: unknown): boolean {
   return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "ER_DUP_ENTRY"
+    typeof error === "object" && error !== null && "code" in error && error.code === "ER_DUP_ENTRY"
   );
 }
 
 // GET /api/customers
-export async function getCustomers(
-  _req: Request,
-  res: Response
-) {
+export async function getCustomers(_req: Request, res: Response) {
   try {
-    const [rows] = await pool.execute<CustomerRow[]>(
-      `SELECT * FROM customers ORDER BY id DESC`
-    );
+    const [rows] = await pool.execute<CustomerRow[]>(`SELECT * FROM customers ORDER BY id DESC`);
 
     res.json({
       success: true,
@@ -78,10 +60,7 @@ export async function getCustomers(
 }
 
 // GET /api/customers/:id
-export async function getCustomerById(
-  req: Request,
-  res: Response
-) {
+export async function getCustomerById(req: Request, res: Response) {
   const id = parseId(req.params.id);
 
   if (id === null) {
@@ -93,10 +72,7 @@ export async function getCustomerById(
   }
 
   try {
-    const [rows] = await pool.execute<CustomerRow[]>(
-      "SELECT * FROM customers WHERE id = ?",
-      [id]
-    );
+    const [rows] = await pool.execute<CustomerRow[]>("SELECT * FROM customers WHERE id = ?", [id]);
 
     if (rows.length === 0) {
       res.status(404).json({
@@ -121,10 +97,7 @@ export async function getCustomerById(
 }
 
 // POST /api/customers
-export async function createCustomer(
-  req: Request,
-  res: Response
-) {
+export async function createCustomer(req: Request, res: Response) {
   const { full_name, phone } = req.body ?? {};
 
   if (
@@ -145,13 +118,12 @@ export async function createCustomer(
       `INSERT INTO customers
        (full_name, phone, status)
        VALUES (?, ?, 'Expired')`,
-      [full_name.trim(), phone]
+      [full_name.trim(), phone],
     );
 
-    const [rows] = await pool.execute<CustomerRow[]>(
-      "SELECT * FROM customers WHERE id = ?",
-      [result.insertId]
-    );
+    const [rows] = await pool.execute<CustomerRow[]>("SELECT * FROM customers WHERE id = ?", [
+      result.insertId,
+    ]);
 
     res.status(201).json({
       success: true,
@@ -177,10 +149,7 @@ export async function createCustomer(
 }
 
 // PATCH /api/customers/:id
-export async function updateCustomer(
-  req: Request,
-  res: Response
-) {
+export async function updateCustomer(req: Request, res: Response) {
   const id = parseId(req.params.id);
 
   if (id === null) {
@@ -193,11 +162,7 @@ export async function updateCustomer(
 
   const body = req.body;
 
-  if (
-    !body ||
-    typeof body !== "object" ||
-    Array.isArray(body)
-  ) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     res.status(400).json({
       success: false,
       message: "Invalid request body",
@@ -208,10 +173,7 @@ export async function updateCustomer(
   const keys = Object.keys(body);
   const allowed = ["full_name", "phone", "status"];
 
-  if (
-    keys.length === 0 ||
-    keys.some((key) => !allowed.includes(key))
-  ) {
+  if (keys.length === 0 || keys.some((key) => !allowed.includes(key))) {
     res.status(400).json({
       success: false,
       message: "Invalid update fields",
@@ -223,9 +185,7 @@ export async function updateCustomer(
 
   if (
     (full_name !== undefined &&
-      (typeof full_name !== "string" ||
-        !full_name.trim() ||
-        full_name.trim().length > 150)) ||
+      (typeof full_name !== "string" || !full_name.trim() || full_name.trim().length > 150)) ||
     (phone !== undefined && !isPhone(phone)) ||
     (status !== undefined && !isStatus(status))
   ) {
@@ -261,7 +221,7 @@ export async function updateCustomer(
       `UPDATE customers
        SET ${updates.join(", ")}
        WHERE id = ?`,
-      values
+      values,
     );
 
     if (result.affectedRows === 0) {
@@ -272,10 +232,7 @@ export async function updateCustomer(
       return;
     }
 
-    const [rows] = await pool.execute<CustomerRow[]>(
-      "SELECT * FROM customers WHERE id = ?",
-      [id]
-    );
+    const [rows] = await pool.execute<CustomerRow[]>("SELECT * FROM customers WHERE id = ?", [id]);
 
     res.json({
       success: true,
@@ -302,10 +259,7 @@ export async function updateCustomer(
 
 // DELETE /api/customers/:id
 // Only available in local development.
-export async function deleteCustomer(
-  req: Request,
-  res: Response
-) {
+export async function deleteCustomer(req: Request, res: Response) {
   if (process.env.NODE_ENV !== "development") {
     res.status(403).json({
       success: false,
@@ -325,10 +279,12 @@ export async function deleteCustomer(
   }
 
   try {
-    const [result] = await pool.execute<ResultSetHeader>(
-      "DELETE FROM customers WHERE id = ?",
-      [id]
-    );
+    const result = await tx(async (c) => {
+      await row(c, "SELECT id FROM customers WHERE id=? FOR UPDATE", [id]);
+      if (await row(c, "SELECT id FROM wifi_subscriptions WHERE customer_id=? LIMIT 1", [id]))
+        return fail(409, "Customer has billing history; suspend instead");
+      return exec(c, "DELETE FROM customers WHERE id=?", [id]);
+    });
 
     if (result.affectedRows === 0) {
       res.status(404).json({
@@ -343,6 +299,12 @@ export async function deleteCustomer(
       message: "Customer deleted",
     });
   } catch (error) {
+    if (error && typeof error === "object" && "status" in error && error.status === 409) {
+      res
+        .status(409)
+        .json({ success: false, message: "Customer has billing history; suspend instead" });
+      return;
+    }
     console.error("Delete customer failed:", error);
 
     res.status(500).json({

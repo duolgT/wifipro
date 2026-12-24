@@ -1,12 +1,9 @@
-
 import { useState, type FormEvent } from "react";
 import { Plus, Pencil, Trash2, Wifi } from "lucide-react";
 
+import { errorText } from "../services/operationsApi";
 import { useWiFiProStore } from "../store/useWiFiProStore";
-import type {
-  WifiPackage,
-  PackageType,
-} from "../types/package";
+import type { WifiPackage, PackageType } from "../types/package";
 
 type PackageForm = Omit<WifiPackage, "id">;
 
@@ -23,21 +20,15 @@ const emptyPackage: PackageForm = {
 };
 
 export default function Packages() {
-  const packages = useWiFiProStore(
-  (state) => state.packages
-);
+  const packages = useWiFiProStore((state) => state.packages);
 
-const setPackages = useWiFiProStore(
-  (state) => state.setPackages
-);
+  const savePackage = useWiFiProStore((s) => s.savePackage);
+  const disablePackage = useWiFiProStore((s) => s.disablePackage);
 
   const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] =
-    useState<number | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
-  const [form, setForm] = useState<PackageForm>(
-    { ...emptyPackage }
-  );
+  const [form, setForm] = useState<PackageForm>({ ...emptyPackage });
   const [error, setError] = useState("");
 
   function openAddForm() {
@@ -64,7 +55,7 @@ const setPackages = useWiFiProStore(
     setShowForm(true);
   }
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     const name = form.name.trim();
@@ -81,9 +72,7 @@ const setPackages = useWiFiProStore(
       form.uploadMbps > 0 &&
       Number.isInteger(form.deviceLimit) &&
       form.deviceLimit > 0 &&
-      (form.dataLimitGB === null ||
-        (Number.isFinite(form.dataLimitGB) &&
-          form.dataLimitGB > 0));
+      (form.dataLimitGB === null || (Number.isFinite(form.dataLimitGB) && form.dataLimitGB > 0));
 
     if (!valid) {
       setError("Please enter valid package details.");
@@ -92,83 +81,62 @@ const setPackages = useWiFiProStore(
 
     const values = { ...form, name };
 
-    if (editingId !== null) {
-      setPackages((previous) =>
-        previous.map((pkg) =>
-          pkg.id === editingId
-            ? { ...pkg, ...values }
-            : pkg
-        )
-      );
-    } else {
-      const newPackage: WifiPackage = {
-        ...values,
-        id: Math.max(0, ...packages.map((p) => p.id)) + 1,
-      };
-
-      setPackages((previous) => [
-        ...previous,
-        newPackage,
-      ]);
+    try {
+      await savePackage(values, editingId ?? undefined);
+      setShowForm(false);
+      setEditingId(null);
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
     }
-
-    setShowForm(false);
-    setEditingId(null);
-    setError("");
   }
-
-  function toggleStatus(id: number) {
-    setPackages((previous) =>
-      previous.map((pkg) =>
-        pkg.id === id
-          ? { ...pkg, active: !pkg.active }
-          : pkg
-      )
-    );
-  }
-
-  function deletePackage(id: number) {
-    if (!window.confirm("Delete this demo package?")) {
-      return;
+  async function toggleStatus(id: number) {
+    const pkg = packages.find((p) => p.id === id);
+    if (!pkg) return;
+    const { id: ignored, ...rest } = pkg;
+    void ignored;
+    try {
+      await savePackage({ ...rest, active: !pkg.active }, id);
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
     }
-
-    setPackages((previous) =>
-      previous.filter((pkg) => pkg.id !== id)
-    );
+  }
+  async function deletePackage(id: number) {
+    if (!window.confirm("Disable this package? Previous transactions will be preserved.")) return;
+    try {
+      await disablePackage(id);
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
+    }
   }
 
   function updateNumber(
     field: keyof Pick<
       PackageForm,
-      | "price"
-      | "durationHours"
-      | "dataLimitGB"
-      | "downloadMbps"
-      | "uploadMbps"
-      | "deviceLimit"
+      "price" | "durationHours" | "dataLimitGB" | "downloadMbps" | "uploadMbps" | "deviceLimit"
     >,
-    value: string
+    value: string,
   ) {
     setForm((previous) => ({
       ...previous,
-      [field]:
-        field === "dataLimitGB" && value === ""
-          ? null
-          : Number(value),
+      [field]: field === "dataLimitGB" && value === "" ? null : Number(value),
     }));
   }
 
   return (
     <div className="space-y-6">
+      {error && !showForm && (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
+          {error}
+        </p>
+      )}
       {/* Page actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">
-            Internet Packages
-          </h2>
-          <p className="text-sm text-gray-500">
-            Configure hotspot pricing and access limits.
-          </p>
+          <h2 className="text-2xl font-bold text-gray-900">Internet Packages</h2>
+          <p className="text-sm text-gray-500">Configure hotspot pricing and access limits.</p>
         </div>
 
         <button
@@ -194,16 +162,9 @@ const setPackages = useWiFiProStore(
             value: packages.filter((p) => !p.active).length,
           },
         ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-2xl bg-white p-5 shadow-sm"
-          >
-            <p className="text-sm text-gray-500">
-              {item.label}
-            </p>
-            <p className="mt-3 text-3xl font-bold">
-              {item.value}
-            </p>
+          <div key={item.label} className="rounded-2xl bg-white p-5 shadow-sm">
+            <p className="text-sm text-gray-500">{item.label}</p>
+            <p className="mt-3 text-3xl font-bold">{item.value}</p>
           </div>
         ))}
       </div>
@@ -222,22 +183,16 @@ const setPackages = useWiFiProStore(
 
               <span
                 className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  pkg.active
-                    ? "bg-green-100 text-green-700"
-                    : "bg-gray-100 text-gray-600"
+                  pkg.active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"
                 }`}
               >
                 {pkg.active ? "Active" : "Inactive"}
               </span>
             </div>
 
-            <h3 className="mt-5 text-xl font-bold">
-              {pkg.name}
-            </h3>
+            <h3 className="mt-5 text-xl font-bold">{pkg.name}</h3>
 
-            <p className="mt-1 text-sm text-gray-500">
-              {pkg.type} package
-            </p>
+            <p className="mt-1 text-sm text-gray-500">{pkg.type} package</p>
 
             <p className="mt-4 text-3xl font-bold text-blue-600">
               KES {pkg.price.toLocaleString("en-KE")}
@@ -245,15 +200,11 @@ const setPackages = useWiFiProStore(
 
             <div className="mt-6 space-y-3 text-sm text-gray-600">
               <p>Duration: {pkg.durationHours} hours</p>
-              <p>
-                Download: {pkg.downloadMbps} Mbps
-              </p>
+              <p>Download: {pkg.downloadMbps} Mbps</p>
               <p>Upload: {pkg.uploadMbps} Mbps</p>
               <p>
                 Data limit:{" "}
-                {pkg.dataLimitGB === null
-                  ? "No configured cap"
-                  : `${pkg.dataLimitGB} GB`}
+                {pkg.dataLimitGB === null ? "No configured cap" : `${pkg.dataLimitGB} GB`}
               </p>
               <p>Devices: {pkg.deviceLimit}</p>
             </div>
@@ -298,13 +249,8 @@ const setPackages = useWiFiProStore(
             aria-labelledby="package-form-title"
             className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
           >
-            <h2
-              id="package-form-title"
-              className="mb-5 text-xl font-bold"
-            >
-              {editingId !== null
-                ? "Edit Package"
-                : "Create Package"}
+            <h2 id="package-form-title" className="mb-5 text-xl font-bold">
+              {editingId !== null ? "Edit Package" : "Create Package"}
             </h2>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -337,9 +283,7 @@ const setPackages = useWiFiProStore(
                 >
                   <option value="Time">Time</option>
                   <option value="Data">Data</option>
-                  <option value="Subscription">
-                    Subscription
-                  </option>
+                  <option value="Subscription">Subscription</option>
                 </select>
               </label>
 
@@ -369,14 +313,8 @@ const setPackages = useWiFiProStore(
                       }
                       required={field !== "dataLimitGB"}
                       value={form[field] ?? ""}
-                      onChange={(e) =>
-                        updateNumber(field, e.target.value)
-                      }
-                      placeholder={
-                        field === "dataLimitGB"
-                          ? "Blank = no cap"
-                          : undefined
-                      }
+                      onChange={(e) => updateNumber(field, e.target.value)}
+                      placeholder={field === "dataLimitGB" ? "Blank = no cap" : undefined}
                       className="mt-1 w-full rounded-lg border p-3"
                     />
                   </label>
@@ -412,13 +350,8 @@ const setPackages = useWiFiProStore(
                   Cancel
                 </button>
 
-                <button
-                  type="submit"
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-white"
-                >
-                  {editingId !== null
-                    ? "Save Changes"
-                    : "Create Package"}
+                <button type="submit" className="rounded-lg bg-blue-600 px-5 py-2 text-white">
+                  {editingId !== null ? "Save Changes" : "Create Package"}
                 </button>
               </div>
             </form>

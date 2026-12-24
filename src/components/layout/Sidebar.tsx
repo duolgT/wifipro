@@ -1,4 +1,3 @@
-
 import { NavLink } from "react-router";
 
 import {
@@ -28,7 +27,7 @@ const menuItems = [
 
 export default function Sidebar() {
   return (
-    <aside className="min-h-screen w-64 shrink-0 bg-sidebar p-6 text-white">
+    <aside className="md:min-h-screen w-full md:w-64 shrink-0 bg-sidebar p-6 text-white">
       {/* Logo */}
       <div className="mb-10 flex items-center gap-3">
         <Wifi className="text-blue-400" size={30} />
@@ -40,7 +39,7 @@ export default function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="space-y-2" aria-label="Main navigation">
+      <nav className="grid grid-cols-2 gap-2 md:block md:space-y-2" aria-label="Main navigation">
         {menuItems.map(({ name, icon: Icon, path }) =>
           path ? (
             <NavLink
@@ -49,9 +48,7 @@ export default function Sidebar() {
               end={path === "/"}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg p-3 transition ${
-                  isActive
-                    ? "bg-blue-600 text-white"
-                    : "text-gray-300 hover:bg-white/10"
+                  isActive ? "bg-blue-600 text-white" : "text-gray-300 hover:bg-white/10"
                 }`
               }
             >
@@ -67,19 +64,17 @@ export default function Sidebar() {
               <Icon size={20} />
               <span>{name}</span>
             </div>
-          )
+          ),
         )}
       </nav>
 
       {/* Network Status */}
       <div className="mt-12 border-t border-white/20 pt-6">
-        <p className="text-sm text-green-400">
-          ● Network Status: Demo
+        <p className="text-sm text-amber-300">
+          Network inventory • live enforcement not configured
         </p>
 
-        <p className="mt-1 text-xs text-gray-400">
-          WiFiPro Cloud
-        </p>
+        <p className="mt-1 text-xs text-gray-400">WiFiPro</p>
       </div>
     </aside>
   );

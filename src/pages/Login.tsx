@@ -1,22 +1,9 @@
-
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import {
-  Wifi,
-  LockKeyhole,
-  Mail,
-  Eye,
-  EyeOff,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
+import { Wifi, LockKeyhole, Mail, Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
 
-import {
-  Navigate,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
 
@@ -27,21 +14,13 @@ export default function Login() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] =
-    useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  const [submitting, setSubmitting] =
-    useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [error, setError] =
-    useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const requestedPath =
-    (
-      location.state as
-        | { from?: string }
-        | null
-    )?.from ?? "/";
+  const requestedPath = (location.state as { from?: string } | null)?.from ?? "/";
 
   const destination =
     requestedPath.startsWith("/") &&
@@ -52,25 +31,17 @@ export default function Login() {
 
   if (loading) {
     return (
-      <div
-        role="status"
-        className="flex min-h-screen items-center justify-center"
-      >
-        <Loader2
-          className="animate-spin text-blue-600"
-          size={32}
-        />
+      <div role="status" className="flex min-h-screen items-center justify-center">
+        <Loader2 className="animate-spin text-blue-600" size={32} />
       </div>
     );
   }
 
   if (admin) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={destination} replace />;
   }
 
-  const handleSubmit = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (submitting) return;
@@ -79,19 +50,12 @@ export default function Login() {
     setError(null);
 
     try {
-      await login(
-        email.trim().toLowerCase(),
-        password
-      );
+      await login(email.trim().toLowerCase(), password);
 
       setPassword("");
       navigate(destination, { replace: true });
     } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Unable to log in"
-      );
+      setError(error instanceof Error ? error.message : "Unable to log in");
     } finally {
       setSubmitting(false);
     }
@@ -106,13 +70,9 @@ export default function Login() {
             <Wifi size={32} />
           </div>
 
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            WiFiPro
-          </h1>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">WiFiPro</h1>
 
-          <p className="mt-2 text-sm text-slate-500">
-            Hotspot Billing & Management System
-          </p>
+          <p className="mt-2 text-sm text-slate-500">Hotspot Billing & Management System</p>
         </div>
 
         {/* Login card */}
@@ -122,13 +82,9 @@ export default function Login() {
               <LockKeyhole size={22} />
             </div>
 
-            <h2 className="text-2xl font-bold text-slate-900">
-              Admin Login
-            </h2>
+            <h2 className="text-2xl font-bold text-slate-900">Admin Login</h2>
 
-            <p className="mt-2 text-sm text-slate-500">
-              Sign in to manage your Wi-Fi business.
-            </p>
+            <p className="mt-2 text-sm text-slate-500">Sign in to manage your Wi-Fi business.</p>
           </div>
 
           {error && (
@@ -136,21 +92,13 @@ export default function Login() {
               role="alert"
               className="mb-5 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
-              <AlertCircle
-                size={18}
-                className="shrink-0"
-              />
+              <AlertCircle size={18} className="shrink-0" />
 
               <p>{error}</p>
             </div>
           )}
 
-          <form
-            onSubmit={(event) =>
-              void handleSubmit(event)
-            }
-            className="space-y-5"
-          >
+          <form onSubmit={(event) => void handleSubmit(event)} className="space-y-5">
             {/* Email */}
             <div>
               <label
@@ -173,9 +121,7 @@ export default function Login() {
                   required
                   maxLength={255}
                   value={email}
-                  onChange={(event) =>
-                    setEmail(event.target.value)
-                  }
+                  onChange={(event) => setEmail(event.target.value)}
                   placeholder="Enter your admin email"
                   className="w-full rounded-lg border border-slate-300 py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
@@ -199,36 +145,22 @@ export default function Login() {
 
                 <input
                   id="admin-password"
-                  type={
-                    showPassword ? "text" : "password"
-                  }
+                  type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   required
                   value={password}
-                  onChange={(event) =>
-                    setPassword(event.target.value)
-                  }
+                  onChange={(event) => setPassword(event.target.value)}
                   placeholder="Enter your password"
                   className="w-full rounded-lg border border-slate-300 py-3 pl-10 pr-12 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setShowPassword((value) => !value)
-                  }
-                  aria-label={
-                    showPassword
-                      ? "Hide password"
-                      : "Show password"
-                  }
+                  onClick={() => setShowPassword((value) => !value)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                 >
-                  {showPassword ? (
-                    <EyeOff size={19} />
-                  ) : (
-                    <Eye size={19} />
-                  )}
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                 </button>
               </div>
             </div>
@@ -240,10 +172,7 @@ export default function Login() {
             >
               {submitting ? (
                 <>
-                  <Loader2
-                    size={19}
-                    className="animate-spin"
-                  />
+                  <Loader2 size={19} className="animate-spin" />
                   Signing in...
                 </>
               ) : (

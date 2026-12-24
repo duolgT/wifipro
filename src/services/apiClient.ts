@@ -1,7 +1,4 @@
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ??
-  "http://localhost:5000";
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? "";
 
 export class ApiError extends Error {
   status: number;
@@ -14,32 +11,20 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
 
-  if (
-    options.body &&
-    !headers.has("Content-Type")
-  ) {
-    headers.set(
-      "Content-Type",
-      "application/json"
-    );
+  if (options.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(
-    `${API_BASE_URL}${path}`,
-    {
-      ...options,
-      headers,
-      credentials: "include",
-    }
-  );
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
 
-  const result: unknown = await response.json();
+  const result: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
     const message =
@@ -50,10 +35,7 @@ export async function apiRequest<T>(
         ? result.message
         : "API request failed";
 
-    throw new ApiError(
-      response.status,
-      message
-    );
+    throw new ApiError(response.status, message);
   }
 
   return result as T;

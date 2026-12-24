@@ -1,20 +1,14 @@
-
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Search } from "lucide-react";
 
+import { errorText } from "../services/operationsApi";
 import { useWiFiProStore } from "../store/useWiFiProStore";
 
-import type {
-  Subscription,
-  SubscriptionStatus,
-} from "../types/subscription";
+import type { Subscription, SubscriptionStatus } from "../types/subscription";
 
 type StatusFilter = "All" | SubscriptionStatus;
 
-function getStatus(
-  subscription: Subscription,
-  now: number
-): SubscriptionStatus {
+function getStatus(subscription: Subscription, now: number): SubscriptionStatus {
   if (subscription.paymentStatus === "Failed") {
     return "Failed";
   }
@@ -30,9 +24,7 @@ function getStatus(
   const starts = new Date(subscription.startsAt).getTime();
   const expires = new Date(subscription.expiresAt).getTime();
 
-  return now >= starts && now < expires
-    ? "Active"
-    : "Expired";
+  return now < starts ? "Scheduled" : now < expires ? "Active" : "Expired";
 }
 
 function formatDate(value: string | null) {
@@ -45,10 +37,7 @@ function formatDate(value: string | null) {
   });
 }
 
-function getRemainingTime(
-  expiresAt: string | null,
-  now: number
-) {
+function getRemainingTime(expiresAt: string | null, now: number) {
   if (!expiresAt) return "—";
 
   const remaining = new Date(expiresAt).getTime() - now;
@@ -56,14 +45,13 @@ function getRemainingTime(
   if (remaining <= 0) return "Expired";
 
   const hours = Math.floor(remaining / 3600000);
-  const minutes = Math.floor(
-    (remaining % 3600000) / 60000
-  );
+  const minutes = Math.floor((remaining % 3600000) / 60000);
 
   return `${hours}h ${minutes}m`;
 }
 
 const statusColors: Record<SubscriptionStatus, string> = {
+  Scheduled: "bg-blue-100 text-blue-700",
   Active: "bg-green-100 text-green-700",
   Expired: "bg-red-100 text-red-700",
   Pending: "bg-yellow-100 text-yellow-700",
@@ -71,25 +59,17 @@ const statusColors: Record<SubscriptionStatus, string> = {
 };
 
 export default function Subscriptions() {
-  const subscriptions = useWiFiProStore(
-    (state) => state.subscriptions
-  );
+  const subscriptions = useWiFiProStore((state) => state.subscriptions);
 
-  const customers = useWiFiProStore(
-    (state) => state.customers
-  );
+  const customers = useWiFiProStore((state) => state.customers);
 
-  const packages = useWiFiProStore(
-    (state) => state.packages
-  );
+  const packages = useWiFiProStore((state) => state.packages);
 
-  const createDemoCheckout = useWiFiProStore(
-    (state) => state.createDemoCheckout
-  );
+  const createCheckout = useWiFiProStore((s) => s.createCheckout);
+  const [busy, setBusy] = useState(false);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] =
-    useState<StatusFilter>("All");
+  const [filter, setFilter] = useState<StatusFilter>("All");
 
   const [customerId, setCustomerId] = useState(0);
   const [packageId, setPackageId] = useState(0);
@@ -99,90 +79,61 @@ export default function Subscriptions() {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const timer = window.setInterval(
-      () => setNow(Date.now()),
-      60000
-    );
+    const timer = window.setInterval(() => setNow(Date.now()), 60000);
 
     return () => window.clearInterval(timer);
   }, []);
 
-  const eligibleCustomers = customers.filter(
-    (customer) => customer.status !== "Suspended"
-  );
+  const eligibleCustomers = customers.filter((customer) => customer.status !== "Suspended");
 
-  const activePackages = packages.filter(
-    (pkg) => pkg.active
-  );
+  const activePackages = packages.filter((pkg) => pkg.active);
 
-  const selectedCustomerId = eligibleCustomers.some(
-    (customer) => customer.id === customerId
-  )
+  const selectedCustomerId = eligibleCustomers.some((customer) => customer.id === customerId)
     ? customerId
-    : eligibleCustomers[0]?.id ?? 0;
+    : (eligibleCustomers[0]?.id ?? 0);
 
-  const selectedPackageId = activePackages.some(
-    (pkg) => pkg.id === packageId
-  )
+  const selectedPackageId = activePackages.some((pkg) => pkg.id === packageId)
     ? packageId
-    : activePackages[0]?.id ?? 0;
+    : (activePackages[0]?.id ?? 0);
 
-  const filteredSubscriptions = subscriptions.filter(
-    (subscription) => {
-      const customer = customers.find(
-        (c) => c.id === subscription.customerId
-      );
+  const filteredSubscriptions = subscriptions.filter((subscription) => {
+    const customer = customers.find((c) => c.id === subscription.customerId);
 
-      const name = customer?.name ?? "";
-      const status = getStatus(subscription, now);
+    const name = customer?.name ?? "";
+    const status = getStatus(subscription, now);
 
-      return (
-        name.toLowerCase().includes(search.toLowerCase()) &&
-        (filter === "All" || status === filter)
-      );
-    }
-  );
+    return (
+      name.toLowerCase().includes(search.toLowerCase()) && (filter === "All" || status === filter)
+    );
+  });
 
-  function createSubscription(
-    event: FormEvent<HTMLFormElement>
-  ) {
+  async function createSubscription(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const result = createDemoCheckout(
-      selectedCustomerId,
-      selectedPackageId
-    );
-
-    if (!result.success) {
-      setMessage(result.message);
-      return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await createCheckout(selectedCustomerId, selectedPackageId, "Cash");
+      setShowForm(false);
+      setMessage(
+        `Subscription created with pending cash payment #${result.paymentId}. Record payment in Payments.`,
+      );
+    } catch (e) {
+      setMessage(errorText(e));
+    } finally {
+      setBusy(false);
     }
-
-    setShowForm(false);
-
-    setMessage(
-      `Demo subscription created with payment #${result.paymentId}. ` +
-      "Open Payments to simulate confirmation."
-    );
   }
 
   const count = (status: SubscriptionStatus) =>
-    subscriptions.filter(
-      (subscription) =>
-        getStatus(subscription, now) === status
-    ).length;
+    subscriptions.filter((subscription) => getStatus(subscription, now) === status).length;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">
-            Subscription Management
-          </h2>
+          <h2 className="text-2xl font-bold">Subscription Management</h2>
 
-          <p className="mt-1 text-sm text-gray-500">
-            Manage customer internet subscriptions.
-          </p>
+          <p className="mt-1 text-sm text-gray-500">Manage customer internet subscriptions.</p>
         </div>
 
         <button
@@ -199,29 +150,17 @@ export default function Subscriptions() {
       </div>
 
       {message && (
-        <p
-          role="status"
-          className="rounded-lg bg-blue-50 p-4 text-sm text-blue-700"
-        >
+        <p role="status" className="rounded-lg bg-blue-50 p-4 text-sm text-blue-700">
           {message}
         </p>
       )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {(
-          ["Active", "Expired", "Pending", "Failed"] as const
-        ).map((status) => (
-          <div
-            key={status}
-            className="rounded-2xl bg-white p-6 shadow-sm"
-          >
-            <p className="text-sm text-gray-500">
-              {status} Subscriptions
-            </p>
+        {(["Active", "Expired", "Pending", "Failed"] as const).map((status) => (
+          <div key={status} className="rounded-2xl bg-white p-6 shadow-sm">
+            <p className="text-sm text-gray-500">{status} Subscriptions</p>
 
-            <h3 className="mt-3 text-3xl font-bold">
-              {count(status)}
-            </h3>
+            <h3 className="mt-3 text-3xl font-bold">{count(status)}</h3>
           </div>
         ))}
       </section>
@@ -229,10 +168,7 @@ export default function Subscriptions() {
       <section className="rounded-2xl bg-white p-6 shadow-sm">
         <div className="mb-6 flex flex-wrap gap-4">
           <div className="flex items-center gap-2 rounded-lg border px-3 py-2">
-            <Search
-              size={18}
-              className="text-gray-400"
-            />
+            <Search size={18} className="text-gray-400" />
 
             <input
               type="search"
@@ -246,9 +182,7 @@ export default function Subscriptions() {
 
           <select
             value={filter}
-            onChange={(e) =>
-              setFilter(e.target.value as StatusFilter)
-            }
+            onChange={(e) => setFilter(e.target.value as StatusFilter)}
             aria-label="Filter subscriptions"
             className="rounded-lg border px-3 py-2"
           >
@@ -256,6 +190,7 @@ export default function Subscriptions() {
             <option value="Active">Active</option>
             <option value="Expired">Expired</option>
             <option value="Pending">Pending</option>
+            <option value="Scheduled">Scheduled</option>
             <option value="Failed">Failed</option>
           </select>
         </div>
@@ -277,53 +212,28 @@ export default function Subscriptions() {
 
             <tbody>
               {filteredSubscriptions.map((subscription) => {
-                const customer = customers.find(
-                  (c) => c.id === subscription.customerId
-                );
+                const customer = customers.find((c) => c.id === subscription.customerId);
 
-                const pkg = packages.find(
-                  (p) => p.id === subscription.packageId
-                );
+                const pkg = packages.find((p) => p.id === subscription.packageId);
 
                 const status = getStatus(subscription, now);
 
                 return (
-                  <tr
-                    key={subscription.id}
-                    className="border-b border-gray-100"
-                  >
-                    <td className="p-4 font-medium">
-                      {customer?.name ?? "Unknown"}
-                    </td>
+                  <tr key={subscription.id} className="border-b border-gray-100">
+                    <td className="p-4 font-medium">{customer?.name ?? "Unknown"}</td>
+
+                    <td className="p-4">{pkg?.name ?? "Unknown"}</td>
+
+                    <td className="p-4">KES {subscription.amount.toLocaleString("en-KE")}</td>
+
+                    <td className="p-4">{subscription.paymentStatus}</td>
+
+                    <td className="p-4">{formatDate(subscription.startsAt)}</td>
+
+                    <td className="p-4">{formatDate(subscription.expiresAt)}</td>
 
                     <td className="p-4">
-                      {pkg?.name ?? "Unknown"}
-                    </td>
-
-                    <td className="p-4">
-                      KES{" "}
-                      {subscription.amount.toLocaleString("en-KE")}
-                    </td>
-
-                    <td className="p-4">
-                      {subscription.paymentStatus}
-                    </td>
-
-                    <td className="p-4">
-                      {formatDate(subscription.startsAt)}
-                    </td>
-
-                    <td className="p-4">
-                      {formatDate(subscription.expiresAt)}
-                    </td>
-
-                    <td className="p-4">
-                      {status === "Active"
-                        ? getRemainingTime(
-                            subscription.expiresAt,
-                            now
-                          )
-                        : "—"}
+                      {status === "Active" ? getRemainingTime(subscription.expiresAt, now) : "—"}
                     </td>
 
                     <td className="p-4">
@@ -342,9 +252,7 @@ export default function Subscriptions() {
           </table>
 
           {filteredSubscriptions.length === 0 && (
-            <p className="py-8 text-center text-gray-500">
-              No subscriptions found.
-            </p>
+            <p className="py-8 text-center text-gray-500">No subscriptions found.</p>
           )}
         </div>
       </section>
@@ -357,32 +265,20 @@ export default function Subscriptions() {
             aria-labelledby="subscription-form-title"
             className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
           >
-            <h3
-              id="subscription-form-title"
-              className="mb-5 text-xl font-bold"
-            >
+            <h3 id="subscription-form-title" className="mb-5 text-xl font-bold">
               Create Subscription
             </h3>
 
-            <form
-              onSubmit={createSubscription}
-              className="space-y-4"
-            >
+            <form onSubmit={createSubscription} className="space-y-4">
               <label className="block text-sm">
                 Customer
-
                 <select
                   value={selectedCustomerId}
-                  onChange={(e) =>
-                    setCustomerId(Number(e.target.value))
-                  }
+                  onChange={(e) => setCustomerId(Number(e.target.value))}
                   className="mt-2 w-full rounded-lg border p-3"
                 >
                   {eligibleCustomers.map((customer) => (
-                    <option
-                      key={customer.id}
-                      value={customer.id}
-                    >
+                    <option key={customer.id} value={customer.id}>
                       {customer.name}
                     </option>
                   ))}
@@ -391,19 +287,13 @@ export default function Subscriptions() {
 
               <label className="block text-sm">
                 Wi-Fi Package
-
                 <select
                   value={selectedPackageId}
-                  onChange={(e) =>
-                    setPackageId(Number(e.target.value))
-                  }
+                  onChange={(e) => setPackageId(Number(e.target.value))}
                   className="mt-2 w-full rounded-lg border p-3"
                 >
                   {activePackages.map((pkg) => (
-                    <option
-                      key={pkg.id}
-                      value={pkg.id}
-                    >
+                    <option key={pkg.id} value={pkg.id}>
                       {pkg.name} — KES {pkg.price}
                     </option>
                   ))}
@@ -411,9 +301,8 @@ export default function Subscriptions() {
               </label>
 
               <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700">
-                The subscription begins as Pending.
-                Demo payment confirmation happens on
-                the Payments page.
+                The subscription begins as Pending. Confirm actual cash receipt on the Payments
+                page.
               </p>
 
               <div className="flex justify-end gap-3 pt-4">
@@ -427,10 +316,7 @@ export default function Subscriptions() {
 
                 <button
                   type="submit"
-                  disabled={
-                    selectedCustomerId === 0 ||
-                    selectedPackageId === 0
-                  }
+                  disabled={busy || selectedCustomerId === 0 || selectedPackageId === 0}
                   className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
                 >
                   Create
